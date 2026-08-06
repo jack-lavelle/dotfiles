@@ -129,3 +129,20 @@ export PATH="$HOME/.local/bin:$PATH"
 
 export EDITOR="nvim"
 export VISUAL="$EDITOR"
+
+# Start ssh-agent once and reuse it across shells/tabs
+SSH_ENV="$HOME/.ssh/agent-env"
+start_ssh_agent() {
+  ssh-agent -s > "$SSH_ENV"
+  chmod 600 "$SSH_ENV"
+  source "$SSH_ENV" > /dev/null
+  ssh-add "$HOME/.ssh/id_ed25519" 2>/dev/null
+}
+if [ -f "$SSH_ENV" ]; then
+  source "$SSH_ENV" > /dev/null
+  if ! ps -p "${SSH_AGENT_PID:-0}" > /dev/null 2>&1 || ! ssh-add -l > /dev/null 2>&1; then
+    start_ssh_agent
+  fi
+else
+  start_ssh_agent
+fi

@@ -121,6 +121,12 @@ end)
 -- Enable break indent
 vim.opt.breakindent = true
 
+-- Tabs are 4 spaces wide
+vim.opt.tabstop = 4
+vim.opt.softtabstop = 4
+vim.opt.shiftwidth = 4
+vim.opt.expandtab = true
+
 -- Save undo history
 vim.opt.undofile = true
 
