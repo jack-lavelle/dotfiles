@@ -430,7 +430,7 @@ require('lazy').setup({
   { -- Fuzzy Finder (files, lsp, etc)
     'nvim-telescope/telescope.nvim',
     event = 'VimEnter',
-    branch = '0.1.x',
+    branch = 'master',
     dependencies = {
       'nvim-lua/plenary.nvim',
       { -- If encountering errors, see telescope-fzf-native README for installation instructions
@@ -572,6 +572,12 @@ require('lazy').setup({
 
       -- Allows extra capabilities provided by nvim-cmp
       'hrsh7th/cmp-nvim-lsp',
+
+      -- OmniSharp's standard textDocument/definition, textDocument/implementation,
+      -- etc. responses are non-conformant enough to trip Neovim's LSP client
+      -- (`INVALID_SERVER_MESSAGE`). This calls OmniSharp's own `o#/v2/...`
+      -- endpoints instead, which are reliable.
+      { 'Hoffs/omnisharp-extended-lsp.nvim', lazy = true },
     },
     config = function()
       -- Brief aside: **What is LSP?**
@@ -616,22 +622,29 @@ require('lazy').setup({
             vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = 'LSP: ' .. desc })
           end
 
+          -- OmniSharp's standard LSP responses for go-to-definition/implementation/
+          -- references/type-definition are unreliable with Neovim's client (see
+          -- `Hoffs/omnisharp-extended-lsp.nvim` above), so route those through its
+          -- extended handlers instead of the normal Telescope LSP pickers.
+          local omnisharp_client = vim.lsp.get_clients({ bufnr = event.buf, name = 'omnisharp' })[1]
+          local omnisharp_extended = omnisharp_client and require 'omnisharp_extended'
+
           -- Jump to the definition of the word under your cursor.
           --  This is where a variable was first declared, or where a function is defined, etc.
           --  To jump back, press <C-t>.
-          map('gd', require('telescope.builtin').lsp_definitions, '[G]oto [D]efinition')
+          map('gd', omnisharp_extended and omnisharp_extended.telescope_lsp_definition or require('telescope.builtin').lsp_definitions, '[G]oto [D]efinition')
 
           -- Find references for the word under your cursor.
-          map('gr', require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
+          map('gr', omnisharp_extended and omnisharp_extended.telescope_lsp_references or require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
 
           -- Jump to the implementation of the word under your cursor.
           --  Useful when your language has ways of declaring types without an actual implementation.
-          map('gI', require('telescope.builtin').lsp_implementations, '[G]oto [I]mplementation')
+          map('gI', omnisharp_extended and omnisharp_extended.telescope_lsp_implementation or require('telescope.builtin').lsp_implementations, '[G]oto [I]mplementation')
 
           -- Jump to the type of the word under your cursor.
           --  Useful when you're not sure what type a variable is and you want to see
           --  the definition of its *type*, not where it was *defined*.
-          map('<leader>D', require('telescope.builtin').lsp_type_definitions, 'Type [D]efinition')
+          map('<leader>D', omnisharp_extended and omnisharp_extended.telescope_lsp_type_definition or require('telescope.builtin').lsp_type_definitions, 'Type [D]efinition')
 
           -- Fuzzy find all the symbols in your current document.
           --  Symbols are things like variables, functions, types, etc.
@@ -767,26 +780,27 @@ require('lazy').setup({
       })
       require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 
-      require('mason-lspconfig').setup {
-        handlers = {
-          function(server_name)
-            local server = servers[server_name] or {}
-            -- This handles overriding only values explicitly passed
-            -- by the server configuration above. Useful when disabling
-            -- certain features of an LSP (for example, turning off formatting for ts_ls)
-            server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-            require('lspconfig')[server_name].setup(server)
-          end,
-        },
-      }
+      -- Apply our capabilities/settings overrides to each server config via
+      -- the new native `vim.lsp.config` API (see `:help lspconfig-nvim-0.11`).
+      -- `mason-lspconfig` will call `vim.lsp.enable()` automatically for any
+      -- of these that are installed via Mason (`automatic_enable`, on by
+      -- default).
+      vim.lsp.config('*', { capabilities = capabilities })
+      for server_name, server in pairs(servers) do
+        server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
+        vim.lsp.config(server_name, server)
+      end
+
+      require('mason-lspconfig').setup()
 
       -- Ruff LSP (installed via uv, not Mason)
-      require('lspconfig').ruff.setup {
+      vim.lsp.config('ruff', {
         capabilities = capabilities,
         on_attach = function(client)
           client.server_capabilities.hoverProvider = false
         end,
-      }
+      })
+      vim.lsp.enable 'ruff'
     end,
   },
 
