@@ -777,6 +777,7 @@ require('lazy').setup({
         'stylua', -- Used to format Lua code
         'omnisharp', -- Used to format C# code
         'pyright',
+        'jq', -- Used to format JSON
       })
       require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 
@@ -812,6 +813,7 @@ require('lazy').setup({
         javascript = { 'prettier' },
         cs = { 'omnisharp' },
         python = { 'ruff_format' },
+        json = { 'jq' },
       },
       format_on_save = {
         timeout_ms = 500,
