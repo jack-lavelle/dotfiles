@@ -108,32 +108,46 @@ prompt_dir() {}
 # Example aliases
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
-export PATH="$PATH:/opt/nvim-linux-x86_64/bin"
+if [[ "$OSTYPE" == darwin* ]]; then
+  # Homebrew (Apple Silicon: /opt/homebrew, Intel: /usr/local)
+  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [ -x "$b" ] && eval "$("$b" shellenv)" && break
+  done
+  # MacPorts (used on Intel Macs, which Homebrew no longer supports)
+  [ -d /opt/local/bin ] && export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+else
+  export PATH="$PATH:/opt/nvim-linux-x86_64/bin"
+fi
 
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
-cd ~
-alias lorerim='(cd /mnt/d/LoreRim && ./ModOrganizer.exe "moshortcut://:LoreRim" &)'
 export PATH="$HOME/.local/bin:$PATH"
 
 export EDITOR="nvim"
 export VISUAL="$EDITOR"
 
-# Start ssh-agent once and reuse it across shells/tabs
-SSH_ENV="$HOME/.ssh/agent-env"
-start_ssh_agent() {
-  ssh-agent -s > "$SSH_ENV"
-  chmod 600 "$SSH_ENV"
-  source "$SSH_ENV" > /dev/null
-  ssh-add "$HOME/.ssh/id_ed25519" 2>/dev/null
-}
-if [ -f "$SSH_ENV" ]; then
-  source "$SSH_ENV" > /dev/null
-  if ! ps -p "${SSH_AGENT_PID:-0}" > /dev/null 2>&1 || ! ssh-add -l > /dev/null 2>&1; then
+# WSL / Linux only. On macOS, launchd provides ssh-agent and the Keychain
+# loads keys via ~/.ssh/config (UseKeychain / AddKeysToAgent).
+if [[ "$OSTYPE" != darwin* ]]; then
+  cd ~
+  alias lorerim='(cd /mnt/d/LoreRim && ./ModOrganizer.exe "moshortcut://:LoreRim" &)'
+
+  # Start ssh-agent once and reuse it across shells/tabs
+  SSH_ENV="$HOME/.ssh/agent-env"
+  start_ssh_agent() {
+    ssh-agent -s > "$SSH_ENV"
+    chmod 600 "$SSH_ENV"
+    source "$SSH_ENV" > /dev/null
+    ssh-add "$HOME/.ssh/id_ed25519" 2>/dev/null
+  }
+  if [ -f "$SSH_ENV" ]; then
+    source "$SSH_ENV" > /dev/null
+    if ! ps -p "${SSH_AGENT_PID:-0}" > /dev/null 2>&1 || ! ssh-add -l > /dev/null 2>&1; then
+      start_ssh_agent
+    fi
+  else
     start_ssh_agent
   fi
-else
-  start_ssh_agent
 fi
