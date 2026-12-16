@@ -80,6 +80,57 @@ prompt_context() {}
 # Hide directory from agnoster prompt (only the git branch segment is shown)
 prompt_dir() {}
 
+# Faster agnoster git segment: the stock one runs ~8 git commands (plus
+# vcs_info) on every prompt. This gets branch, dirty, staged/unstaged and
+# ahead/behind from one `git status` call and draws the same segment.
+prompt_git() {
+  (( $+commands[git] )) || return
+  local st
+  st=$(command git status --porcelain=v2 --branch 2>/dev/null) || return
+
+  local PL_BRANCH_CHAR=$'' ref oid ahead=0 behind=0 staged unstaged dirty mode line
+  for line in ${(f)st}; do
+    case $line in
+      '# branch.head '*) ref=${line#\# branch.head } ;;
+      '# branch.oid '*)  oid=${line#\# branch.oid } ;;
+      '# branch.ab '*)   ahead=${${line#\# branch.ab +}%% *}; behind=${line##* -} ;;
+      '#'*) ;;
+      '? '*) dirty=1 ;;
+      [12u]' '*)
+        dirty=1
+        [[ ${line[3]} != . ]] && staged='✚'
+        [[ ${line[4]} != . ]] && unstaged='±' ;;
+    esac
+  done
+
+  if [[ $ref == '(detached)' ]]; then
+    ref="➦ ${oid[1,7]}"
+  else
+    if [[ $AGNOSTER_GIT_BRANCH_STATUS == true ]]; then
+      if (( ahead && behind )); then PL_BRANCH_CHAR=$'⇅'
+      elif (( ahead )); then PL_BRANCH_CHAR=$'↱'
+      elif (( behind )); then PL_BRANCH_CHAR=$'↰'
+      fi
+    fi
+    ref="$PL_BRANCH_CHAR $ref"
+  fi
+
+  local repo_path=$(command git rev-parse --git-dir 2>/dev/null)
+  if [[ -e $repo_path/BISECT_LOG ]]; then mode=" <B>"
+  elif [[ -e $repo_path/MERGE_HEAD ]]; then mode=" >M<"
+  elif [[ -e $repo_path/rebase || -e $repo_path/rebase-apply || -e $repo_path/rebase-merge ]]; then mode=" >R>"
+  fi
+
+  if [[ -n $dirty ]]; then
+    prompt_segment "$AGNOSTER_GIT_DIRTY_BG" "$AGNOSTER_GIT_DIRTY_FG"
+  else
+    prompt_segment "$AGNOSTER_GIT_CLEAN_BG" "$AGNOSTER_GIT_CLEAN_FG"
+  fi
+  local flags=" $unstaged$staged"
+  echo -n "${ref//\%/%%}${flags%% }${mode}"
+  [[ $AGNOSTER_GIT_INLINE == true ]] && prompt_git_relative
+}
+
 # User configuration
 
 # export MANPATH="/usr/local/man:$MANPATH"
